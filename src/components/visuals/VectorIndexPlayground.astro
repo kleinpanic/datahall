@@ -31,6 +31,7 @@ import {
   buildHnsw,
   exactSearch,
   hnswSearch,
+  ivfSearch,
   recall,
   toyVectors,
   type ToyVector,
@@ -459,7 +460,9 @@ const hnswStash = gpuGraph
   : null;
 
 // ---------------------------------------------------------------------
-// IVF coarse quantizer: 4 deterministic centroids by real distance.
+// IVF coarse quantizer: 4 deterministic centroids by real distance. The
+// scan honors the same payload predicate as the HNSW path: filtered-out
+// points never enter top-k, and the exact baseline is filtered too.
 // ---------------------------------------------------------------------
 
 const ivfCentroids = [
@@ -468,41 +471,15 @@ const ivfCentroids = [
   { x: 0.2, y: 0.8 },
   { x: 0.8, y: 0.8 },
 ];
-const ivfAssign = points.map((p) => {
-  let best = 0;
-  let bd = Infinity;
-  ivfCentroids.forEach((c, i) => {
-    const d = (p.x - c.x) ** 2 + (p.y - c.y) ** 2;
-    if (d < bd) {
-      bd = d;
-      best = i;
-    }
-  });
-  return best;
+const ivf = ivfSearch(points, defaultQuery, DEFAULT_K, {
+  centroids: ivfCentroids,
+  filter: useFilter ? FILTER : undefined,
 });
-const ivfProbe = (() => {
-  let best = 0;
-  let bd = Infinity;
-  ivfCentroids.forEach((c, i) => {
-    const d = (defaultQuery.x - c.x) ** 2 + (defaultQuery.y - c.y) ** 2;
-    if (d < bd) {
-      bd = d;
-      best = i;
-    }
-  });
-  return best;
-})();
-const ivfClusterIds = points.filter((p) => ivfAssign[p.id] === ivfProbe).map((p) => p.id);
-const ivfClusterScan = [...ivfClusterIds]
-  .sort(
-    (a, b) =>
-      (points[a].x - defaultQuery.x) ** 2 +
-      (points[a].y - defaultQuery.y) ** 2 -
-      ((points[b].x - defaultQuery.x) ** 2 + (points[b].y - defaultQuery.y) ** 2),
-  )
-  .slice(0, DEFAULT_K);
-const ivfExact = exactSearch(points, defaultQuery, DEFAULT_K);
-const ivfRecall = recall(ivfClusterScan, ivfExact.ids);
+const ivfAssign = ivf.assign;
+const ivfProbe = ivf.probe;
+const ivfClusterIds = ivf.clusterIds;
+const ivfClusterScan = ivf.scanIds;
+const ivfRecall = ivf.recall;
 const ivfSkipped = POINT_COUNT - ivfClusterIds.length;
 
 const toSvg = (nx: number, ny: number) => ({ x: nx * viewW, y: ny * viewH });
