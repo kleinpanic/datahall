@@ -381,3 +381,69 @@ export function recall(approx: number[], exact: number[]): number {
   for (const id of exact) if (hit.has(id)) found++;
   return found / exact.length;
 }
+
+export interface IvfSearchOptions {
+  /** Fixed coarse-quantizer centroids; assignment is nearest-centroid. */
+  centroids: Vec2[];
+  /** Optional payload filter; same contract as the HNSW path's filter. */
+  filter?: (id: number) => boolean;
+}
+
+export interface IvfSearchResult {
+  /** Cluster id per point index (nearest-centroid assignment). */
+  assign: number[];
+  /** Index of the probed centroid (the one nearest the query). */
+  probe: number;
+  /** Ids assigned to the probed cluster (unfiltered membership). */
+  clusterIds: number[];
+  /** Filtered, distance-ordered top-k scan of the probed cluster. */
+  scanIds: number[];
+  /** Exact brute-force baseline computed with the same filter. */
+  exact: ExactResult;
+  /** recall(scanIds, exact.ids). */
+  recall: number;
+}
+
+/**
+ * Deterministic toy IVF (inverted-file) search: assign points to the nearest
+ * centroid, probe the centroid nearest the query, and scan the probed
+ * cluster by distance. A payload filter restricts which points can enter
+ * the scan, and the exact baseline is filtered the same way so recall stays
+ * comparable — the same contract `hnswSearch`/`exactSearch` honor.
+ */
+export function ivfSearch(
+  points: ToyVector[],
+  query: Vec2,
+  k: number,
+  opts: IvfSearchOptions,
+): IvfSearchResult {
+  const { centroids, filter } = opts;
+  const assign = points.map((p) => {
+    let best = 0;
+    let bd = Infinity;
+    centroids.forEach((c, i) => {
+      const d = dist2(p, c);
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    });
+    return best;
+  });
+  let probe = 0;
+  let pd = Infinity;
+  centroids.forEach((c, i) => {
+    const d = dist2(query, c);
+    if (d < pd) {
+      pd = d;
+      probe = i;
+    }
+  });
+  const clusterIds = points.filter((p) => assign[p.id] === probe).map((p) => p.id);
+  const scanIds = clusterIds
+    .filter((id) => !filter || filter(id))
+    .sort((a, b) => dist2(points[a], query) - dist2(points[b], query))
+    .slice(0, k);
+  const exact = exactSearch(points, query, k, filter);
+  return { assign, probe, clusterIds, scanIds, exact, recall: recall(scanIds, exact.ids) };
+}
