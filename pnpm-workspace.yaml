@@ -13,3 +13,4 @@ overrides:
   '@modelcontextprotocol/server@>=2.0.0 <2.3.0': ^2.3.0
   undici@>=8.0.0 <8.12.2: ^8.12.2
   fast-uri@>=3.0.0 <3.1.9: ^3.1.9
+  css-what@>=2.0.0 <8.1.0: ^8.1.0
