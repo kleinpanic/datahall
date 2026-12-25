@@ -24,11 +24,11 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
-    "@vgpu/wgsl": "0.6.0",
-    "@vgpu/wgsl-std": "0.6.0",
+    "@vgpu/wgsl": "0.7.0",
+    "@vgpu/wgsl-std": "0.7.0",
     "astro": "^7.3.2",
     "tailwindcss": "^4.3.3",
-    "vgpu": "^0.6.0",
+    "vgpu": "^0.7.0",
     "zod": "^4.5.4"
   },
   "devDependencies": {
